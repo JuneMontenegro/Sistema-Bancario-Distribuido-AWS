@@ -1,4 +1,3 @@
-
 package bank.client;
 
 import java.io.*;
@@ -29,6 +28,7 @@ public class BankClient {
 
             System.out.println("\n1. Iniciar sesion");
             System.out.println("2. Salir");
+            System.out.println("3. Consola de protocolo TCP/JSON");
             System.out.print("Seleccione una opcion: ");
 
             String option = scanner.nextLine();
@@ -39,6 +39,7 @@ public class BankClient {
                     System.out.println("Gracias por utilizar el sistema bancario.");
                     return;
                 }
+                case "3" -> manualProtocolConsole();
                 default -> System.out.println("Opcion invalida.");
             }
         }
@@ -64,6 +65,7 @@ public class BankClient {
             return;
         }
 
+        // Las respuestas actuales entregan los datos dentro de "user".
         userId = extractInt(response, "\"id\"");
         username = extractString(response, "\"username\"");
         fullName = extractString(response, "\"full_name\"");
@@ -174,6 +176,46 @@ public class BankClient {
         System.out.println("Sesion cerrada correctamente.");
     }
 
+    // Consola para enviar cadenas JSON directamente por TCP.
+    private static void manualProtocolConsole() {
+
+        System.out.println("\n========================================");
+        System.out.println("     CONSOLA MANUAL DE PROTOCOLO");
+        System.out.println("========================================");
+        System.out.println("Destino: BANK-Orquestador");
+        System.out.println("Host: " + SERVER_HOST);
+        System.out.println("Puerto TCP: " + SERVER_PORT);
+        System.out.println("Formato: JSON terminado en salto de linea");
+        System.out.println("Escriba salir para regresar al menu.");
+        System.out.println();
+        System.out.println("Ejemplo:");
+        System.out.println("{\"operation\":\"STATUS\"}");
+
+        while (true) {
+
+            System.out.println();
+            System.out.print("JSON > ");
+
+            String request = scanner.nextLine().trim();
+
+            if (request.equalsIgnoreCase("salir")) {
+                System.out.println("Saliendo de la consola de protocolo.");
+                return;
+            }
+
+            if (request.isEmpty()) {
+                continue;
+            }
+
+            String response = sendRequest(request);
+
+            if (response == null) {
+                System.out.println("No se recibio respuesta del orquestador.");
+            }
+        }
+    }
+
+    // Envia una linea JSON y recibe una linea JSON usando TCP.
     private static String sendRequest(String request) {
 
         try (Socket socket = new Socket(SERVER_HOST, SERVER_PORT);
@@ -186,11 +228,23 @@ public class BankClient {
                              socket.getInputStream(),
                              StandardCharsets.UTF_8))) {
 
+            System.out.println("\n========== PROTOCOLO CLIENTE -> ORQUESTADOR ==========");
+            System.out.println("Destino: " + SERVER_HOST + ":" + SERVER_PORT);
+            System.out.println("Mensaje enviado:");
+            System.out.println(redactPassword(request));
+
             writer.write(request);
             writer.newLine();
             writer.flush();
 
-            return reader.readLine();
+            String response = reader.readLine();
+
+            System.out.println("\n========== PROTOCOLO ORQUESTADOR -> CLIENTE ==========");
+            System.out.println("Respuesta recibida:");
+            System.out.println(response);
+            System.out.println("====================================================");
+
+            return response;
 
         } catch (IOException e) {
 
@@ -199,6 +253,15 @@ public class BankClient {
 
             return null;
         }
+    }
+
+    // Evita mostrar contrasenas en texto plano en la consola.
+    private static String redactPassword(String json) {
+
+        return json.replaceAll(
+                "\"password\"\\s*:\\s*\"(?:\\\\.|[^\"\\\\])*\"",
+                "\"password\":\"[OCULTA]\""
+        );
     }
 
     private static boolean isSuccess(String json) {
