@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +37,14 @@ public class BankTCPServer {
         System.out.println("===================================");
 
         try (ServerSocket serverSocket =
-                     new ServerSocket(PORT)) {
+                     new ServerSocket(
+                             PORT,
+                             50,
+                             InetAddress.getByName(HOST))) {
+
+            System.out.println(
+                    "Escuchando conexiones en " + HOST + ":" + PORT
+            );
 
             while (true) {
                 Socket clientSocket = serverSocket.accept();
@@ -56,6 +64,8 @@ public class BankTCPServer {
     private static void handleClient(Socket socket) {
 
         ServerMetrics.connectionOpened();
+
+        String clientAddress = socket.getInetAddress().getHostAddress();
 
         try (
                 socket;
@@ -83,29 +93,57 @@ public class BankTCPServer {
                 return;
             }
 
+            System.out.println("\n==========================================");
+            System.out.println("PROTOCOLO ORQUESTADOR -> BANK-JAVA");
+            System.out.println("Cliente conectado: " + clientAddress);
+            System.out.println("Solicitud JSON recibida:");
+            System.out.println(redactPassword(requestLine));
+            System.out.println("==========================================");
+
             try {
                 JsonNode request = mapper.readTree(requestLine);
 
                 var response = handler.processRequest(request);
 
-                writer.write(mapper.writeValueAsString(response));
+                String responseJson = mapper.writeValueAsString(response);
+
+                System.out.println("Respuesta JSON enviada:");
+                System.out.println(responseJson);
+                System.out.println("==========================================");
+
+                writer.write(responseJson);
                 writer.newLine();
                 writer.flush();
 
             } catch (Exception e) {
-                writer.write(
-                        "{\"success\":false,\"message\":\"Formato de solicitud invalido.\"}"
+                String errorResponse =
+                        "{\"success\":false,\"message\":\"Formato de solicitud invalido.\"}";
+
+                System.err.println(
+                        "Error procesando protocolo: " + e.getMessage()
                 );
+
+                writer.write(errorResponse);
                 writer.newLine();
                 writer.flush();
             }
 
         } catch (Exception e) {
             System.err.println(
-                    "Error de comunicacion: " + e.getMessage()
+                    "Error de comunicacion con " + clientAddress
+                            + ": " + e.getMessage()
             );
         } finally {
             ServerMetrics.connectionClosed();
         }
+    }
+
+    // Oculta la contrasena antes de imprimir solicitudes AUTH.
+    private static String redactPassword(String json) {
+
+        return json.replaceAll(
+                "\"password\"\\s*:\\s*\"(?:\\\\.|[^\"\\\\])*\"",
+                "\"password\":\"[OCULTA]\""
+        );
     }
 }
